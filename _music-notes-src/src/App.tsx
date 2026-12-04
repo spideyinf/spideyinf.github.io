@@ -1,6 +1,7 @@
 import { FormattedMessage } from 'react-intl'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChordsView } from './components/ChordsView'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Fretboard } from './components/Fretboard'
 import { Piano } from './components/Piano'
 import { PlayAlongView } from './components/PlayAlongView'
@@ -174,7 +175,17 @@ export default function App() {
       </div>
 
       {mode === 'play' ? (
-        <PlayAlongView spelling={spelling} sound={sound} showNames={labels} />
+        <ErrorBoundary
+          fallback={(retry) => (
+            <Card role="alert">
+              <CardTitle>{t('pa.crashTitle')}</CardTitle>
+              <p className="mb-4 text-sm text-ink-soft">{t('pa.crashBody')}</p>
+              <PillButton onClick={retry}>{t('pa.crashRetry')}</PillButton>
+            </Card>
+          )}
+        >
+          <PlayAlongView spelling={spelling} sound={sound} showNames={labels} />
+        </ErrorBoundary>
       ) : mode === 'chords' ? (
         <ChordsView c={chord} spelling={spelling} sound={sound} showNames={labels} />
       ) : (
