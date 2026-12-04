@@ -1,19 +1,104 @@
 import type { Hand, Song, SongNote } from './song'
 
+/** Why a file could not be turned into a piece; the view has a message for each */
+export type ImportProblem =
+  | 'read' // the browser could not read the file at all
+  | 'empty'
+  | 'unknown' // neither MIDI, MusicXML nor a zip
+  | 'midi' // a MIDI file that is damaged or of an unsupported kind
+  | 'xml' // XML that does not parse
+  | 'notScore' // well-formed XML that is not MusicXML
+  | 'timewise' // MusicXML in the rare score-timewise layout
+  | 'zip' // a damaged archive, or a browser that cannot unpack one
+  | 'omr' // an Audiveris project file instead of its MusicXML export
+  | 'noScoreInZip'
+  | 'noNotes'
+
+export class ImportError extends Error {
+  readonly problem: ImportProblem
+  constructor(problem: ImportProblem) {
+    super(`Import failed: ${problem}`)
+    this.name = 'ImportError'
+    this.problem = problem
+  }
+}
+
+/** XML files are usually UTF-8, but some programs write UTF-16 */
+function decodeText(bytes: Uint8Array) {
+  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)
+  return new TextDecoder(utf16 ? (bytes[0] === 0xff ? 'utf-16le' : 'utf-16be') : 'utf-8').decode(bytes)
+}
+
 /**
  * Reads a piece from a file on the player's own device: a standard MIDI file
  * (.mid) or MusicXML (.musicxml / .xml, or compressed .mxl). Nothing is uploaded.
+ * Every failure comes out as an ImportError that says what went wrong.
  */
 export async function importSong(file: File): Promise<Song> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
+  let bytes: Uint8Array
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer())
+  } catch {
+    throw new ImportError('read')
+  }
+  if (!bytes.length) throw new ImportError('empty')
   const fallbackTitle = file.name.replace(/\.[^.]+$/, '')
   const magic = String.fromCharCode(...bytes.subarray(0, 4))
+  const kind = magic === 'MThd' ? 'midi' : magic.startsWith('PK') ? 'zip' : 'xml'
   let song: Omit<Song, 'id'>
-  if (magic === 'MThd') song = parseMidi(bytes, fallbackTitle)
-  else if (magic.startsWith('PK')) song = parseMusicXml(await unzipMusicXml(bytes), fallbackTitle)
-  else song = parseMusicXml(new TextDecoder().decode(bytes), fallbackTitle)
-  if (!song.notes.length) throw new Error('No notes found')
-  return { ...song, id: `file:${Date.now().toString(36)}` }
+  try {
+    if (kind === 'midi') song = parseMidi(bytes, fallbackTitle)
+    else if (kind === 'zip') song = parseMusicXml(await unzipMusicXml(bytes), fallbackTitle)
+    else {
+      const text = decodeText(bytes)
+      if (!text.trimStart().startsWith('<')) throw new ImportError('unknown')
+      song = parseMusicXml(text, fallbackTitle)
+    }
+  } catch (error) {
+    // Anything unexpected while parsing means the file is damaged in some way
+    throw error instanceof ImportError ? error : new ImportError(kind)
+  }
+  const clean = sanitize({ ...song, id: `file:${Date.now().toString(36)}` })
+  if (!clean) throw new ImportError('noNotes')
+  return clean
+}
+
+/** Lowest and highest key of a piano */
+const PIANO = [21, 108]
+
+/**
+ * Makes a piece safe to play, whether it was just parsed or comes back from
+ * storage: drops notes that are not playable piano notes and repairs the bar
+ * list and tempo. Returns null when nothing playable is left.
+ */
+export function sanitize(song: Song): Song | null {
+  if (!song || typeof song !== 'object' || !Array.isArray(song.notes)) return null
+  const notes = song.notes.filter(
+    (n) =>
+      n &&
+      Number.isInteger(n.midi) &&
+      n.midi >= PIANO[0] &&
+      n.midi <= PIANO[1] &&
+      Number.isFinite(n.start) &&
+      n.start >= 0 &&
+      Number.isFinite(n.dur) &&
+      n.dur > 0 &&
+      (n.hand === 'R' || n.hand === 'L'),
+  )
+  if (!notes.length) return null
+  const bars = (Array.isArray(song.bars) ? song.bars : [])
+    .filter((b) => Number.isFinite(b) && b >= 0)
+    .sort((a, b) => a - b)
+    .filter((b, i, all) => b !== all[i - 1])
+  const bpm = Number.isFinite(song.bpm) ? Math.min(300, Math.max(20, Math.round(song.bpm))) : 100
+  return {
+    ...song,
+    id: String(song.id),
+    title: String(song.title || 'Untitled'),
+    bpm,
+    bars: bars.length ? bars : [0],
+    notes,
+  }
 }
 
 const round = (beats: number) => Math.round(beats * 1000) / 1000
@@ -34,7 +119,8 @@ function barsFrom(changes: { at: number; length: number }[], end: number) {
 function parseMidi(data: Uint8Array, title: string): Omit<Song, 'id'> {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const division = view.getUint16(12)
-  if (division & 0x8000) throw new Error('SMPTE-timed MIDI files are not supported')
+  // SMPTE-timed files count time in video frames, not beats
+  if (data.length < 14 || division & 0x8000) throw new ImportError('midi')
   const trackCount = view.getUint16(10)
 
   type Raw = { midi: number; start: number; dur: number; part: string }
@@ -126,8 +212,10 @@ const STEP_SEMIS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9,
 
 function parseMusicXml(text: string, fallbackTitle: string): Omit<Song, 'id'> {
   const doc = new DOMParser().parseFromString(text, 'application/xml')
+  if (doc.querySelector('parsererror')) throw new ImportError('xml')
+  if (doc.querySelector('score-timewise')) throw new ImportError('timewise')
   const root = doc.querySelector('score-partwise')
-  if (doc.querySelector('parsererror') || !root) throw new Error('Not a MusicXML score')
+  if (!root) throw new ImportError('notScore')
   const num = (el: Element | null | undefined) => Number(el?.textContent ?? NaN)
 
   let bpm = 0
@@ -215,24 +303,28 @@ async function unzipMusicXml(data: Uint8Array) {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   let eocd = data.length - 22
   while (eocd >= 0 && view.getUint32(eocd, true) !== 0x06054b50) eocd--
-  if (eocd < 0) throw new Error('Not a zip archive')
+  if (eocd < 0 || typeof DecompressionStream === 'undefined') throw new ImportError('zip')
   const count = view.getUint16(eocd + 10, true)
   let p = view.getUint32(eocd + 16, true)
   const decoder = new TextDecoder()
+  const entries: { name: string; method: number; size: number; local: number }[] = []
   for (let i = 0; i < count; i++) {
-    const method = view.getUint16(p + 10, true)
-    const size = view.getUint32(p + 20, true)
     const nameLen = view.getUint16(p + 28, true)
-    const skip = view.getUint16(p + 30, true) + view.getUint16(p + 32, true)
-    const local = view.getUint32(p + 42, true)
-    const name = decoder.decode(data.subarray(p + 46, p + 46 + nameLen))
-    p += 46 + nameLen + skip
-    if (name.startsWith('META-INF/') || !/\.(musicxml|xml)$/i.test(name)) continue
-    const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
-    const packed = data.slice(from, from + size)
-    if (method === 0) return decoder.decode(packed)
-    const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-    return new Response(stream).text()
+    entries.push({
+      name: decoder.decode(data.subarray(p + 46, p + 46 + nameLen)),
+      method: view.getUint16(p + 10, true),
+      size: view.getUint32(p + 20, true),
+      local: view.getUint32(p + 42, true),
+    })
+    p += 46 + nameLen + view.getUint16(p + 30, true) + view.getUint16(p + 32, true)
   }
-  throw new Error('No score inside the .mxl file')
+  // An Audiveris .omr project is a zip too, but holds its own format, not MusicXML
+  if (entries.some((e) => e.name === 'book.xml')) throw new ImportError('omr')
+  const score = entries.find((e) => !e.name.startsWith('META-INF/') && /\.(musicxml|xml)$/i.test(e.name))
+  if (!score) throw new ImportError('noScoreInZip')
+  const from = score.local + 30 + view.getUint16(score.local + 26, true) + view.getUint16(score.local + 28, true)
+  const packed = data.slice(from, from + score.size)
+  if (score.method === 0) return decodeText(packed)
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+  return decodeText(new Uint8Array(await new Response(stream).arrayBuffer()))
 }

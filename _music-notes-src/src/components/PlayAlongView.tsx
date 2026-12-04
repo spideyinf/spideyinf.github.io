@@ -5,7 +5,7 @@ import { play } from '../lib/audio'
 import { DEMO_SONG } from '../lib/demoSong'
 import { isBlack, noteName, staffSpelling, type Spelling } from '../lib/music'
 import { groupByStart, prepare, songEnd, type Hand, type Song, type SongNote } from '../lib/song'
-import { importSong } from '../lib/songImport'
+import { ImportError, importSong, sanitize, type ImportProblem } from '../lib/songImport'
 import type { StaffNote } from '../lib/types'
 import { Staff } from './Staff'
 import { Card, CardTitle, PillButton, Segmented, Switch } from './ui'
@@ -22,18 +22,24 @@ const STORE = 'note-map:songs'
 function loadStored(): Song[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORE) ?? '[]')
-    return Array.isArray(saved) ? (saved as Song[]) : []
+    // Whatever is in storage, only pieces that can really be played come back
+    return Array.isArray(saved) ? saved.flatMap((song) => sanitize(song as Song) ?? []) : []
   } catch {
     return []
   }
 }
+/** False when the browser refused: storage is full or blocked */
 function saveStored(songs: Song[]) {
   try {
     localStorage.setItem(STORE, JSON.stringify(songs))
+    return true
   } catch {
-    // Storage full or blocked: the piece just won't be there next visit
+    return false
   }
 }
+
+/** How many note groups the "coming up" list shows */
+const LIST_ROWS = 8
 
 type Practise = 'both' | Hand
 type Rate = '0.5' | '0.75' | '1'
@@ -54,7 +60,8 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
   const [loopOn, setLoopOn] = useState(false)
   const [loopFrom, setLoopFrom] = useState(1)
   const [loopTo, setLoopTo] = useState(4)
-  const [importFailed, setImportFailed] = useState(false)
+  const [importError, setImportError] = useState<{ file: string; problem: ImportProblem } | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
   const [wrong, setWrong] = useState<number | null>(null)
   const [midi, setMidi] = useState<MidiState>('off')
 
@@ -148,9 +155,13 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
   }, [song.id, bars.length, seek, stop])
 
   const focusGroup = groups[player.group]?.notes ?? []
-  const litNotes = wait ? focusGroup : hud.lit ? hud.lit.split(',').map((i) => mine[Number(i)]) : []
-  const litByKey = new Map(litNotes.filter(Boolean).map((n) => [n.midi, n]))
-  const spots = hud.spots ? hud.spots.split(',').map((i) => positions[Number(i)]) : []
+  // For one render after the piece changes these indexes still belong to the old
+  // piece, so anything they no longer point at is dropped
+  const litNotes = (wait ? focusGroup : hud.lit ? hud.lit.split(',').map((i) => mine[Number(i)]) : []).filter(Boolean)
+  const litByKey = new Map(litNotes.map((n) => [n.midi, n]))
+  const spots = (hud.spots ? hud.spots.split(',').map((i) => positions[Number(i)]) : []).filter(
+    (p, i, all) => p && all.findIndex((q) => q?.hand === p.hand) === i,
+  )
 
   // Keep the hands in view when the keyboard is wider than the screen
   useEffect(() => {
@@ -228,17 +239,18 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
       const added = await importSong(file)
       const next = [...imported, added]
       setImported(next)
-      saveStored(next)
+      setUnsaved(!saveStored(next))
       setSongId(added.id)
-      setImportFailed(false)
-    } catch {
-      setImportFailed(true)
+      setImportError(null)
+    } catch (error) {
+      // The piece that was playing stays; only the message changes
+      setImportError({ file: file.name, problem: error instanceof ImportError ? error.problem : 'unknown' })
     }
   }
   const remove = () => {
     const next = imported.filter((s) => s.id !== song.id)
     setImported(next)
-    saveStored(next)
+    setUnsaved(!saveStored(next))
     setSongId(DEMO_SONG.id)
   }
 
@@ -251,7 +263,7 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
         return (
           <div
             key={i}
-            className="absolute flex items-end justify-center rounded-[5px] pb-0.5 text-[10px] font-bold leading-none"
+            className="absolute flex flex-col items-center justify-end gap-px overflow-hidden rounded-[5px] pb-0.5 text-[10px] font-bold leading-none"
             style={{
               left: `${left + inset}%`,
               width: `${width - inset * 2}%`,
@@ -262,11 +274,14 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
               opacity: own ? 1 : 0.28,
             }}
           >
+            {own && n.dur * PX_PER_BEAT >= 26 && (
+              <span className="text-[8px] font-medium">{noteName(n.midi, spelling, false)}</span>
+            )}
             {own && n.finger}
           </div>
         )
       }),
-    [notes, keys, isMine],
+    [notes, keys, isMine, spelling],
   )
 
   // On the staff: what is sounding, or between notes the last thing played
@@ -349,7 +364,15 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
             />
           </PillButton>
           {!song.builtin && <PillButton onClick={remove}>{t('pa.remove')}</PillButton>}
-          <p className="text-xs text-ink-faint">{importFailed ? t('pa.importError') : t('pa.importNote')}</p>
+          <p className="text-xs text-ink-faint">{t(unsaved ? 'pa.notSaved' : 'pa.importNote')}</p>
+        </div>
+        <div aria-live="polite">
+          {importError && (
+            <p className="mt-3 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-[13px] text-ink">
+              <span className="font-medium">{t('pa.err.title', { file: importError.file })}</span>{' '}
+              {t(`pa.err.${importError.problem}`)}
+            </p>
+          )}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
@@ -503,6 +526,70 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
               })}
             </div>
           </div>
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle hint={t('pa.listHint')}>{t('pa.listTitle')}</CardTitle>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[26rem] border-collapse text-left text-sm">
+            <thead>
+              <tr className="text-xs font-medium uppercase tracking-wider text-ink-faint">
+                <th className="w-24 py-1.5 pr-3 font-medium">{t('pa.listWhen')}</th>
+                {(['L', 'R'] as Hand[])
+                  .filter((h) => hands.includes(h))
+                  .map((h) => (
+                    <th key={h} className="py-1.5 pr-3 font-medium" style={{ color: HAND_COLOR[h] }}>
+                      {handName(h)}
+                    </th>
+                  ))}
+              </tr>
+            </thead>
+            <tbody>
+              {groups.slice(player.group, player.group + LIST_ROWS).map((g, row) => {
+                const bar = barAt(g.start)
+                const beat = Math.round((g.start - bars[bar] + 1) * 100) / 100
+                return (
+                  <tr key={g.start} className={`border-t border-rule ${row === 0 ? 'bg-well' : ''}`}>
+                    <td className="py-1.5 pl-2 pr-3 tabular-nums text-ink-soft">
+                      {bar + 1} · {beat}
+                    </td>
+                    {(['L', 'R'] as Hand[])
+                      .filter((h) => hands.includes(h))
+                      .map((h) => (
+                        <td key={h} className="py-1.5 pr-3">
+                          <span className="flex flex-wrap gap-1.5">
+                            {g.notes
+                              .filter((n) => n.hand === h)
+                              .map((n) => (
+                                <span
+                                  key={n.midi}
+                                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[13px] font-semibold"
+                                  style={{ background: HAND_COLOR[h], color: DARK_TEXT, opacity: row === 0 ? 1 : 0.75 }}
+                                >
+                                  {noteName(n.midi, spelling)}
+                                  {n.finger && (
+                                    <span className="rounded-full bg-white/60 px-1 text-[11px] font-bold">
+                                      {n.finger}
+                                    </span>
+                                  )}
+                                </span>
+                              ))}
+                          </span>
+                        </td>
+                      ))}
+                  </tr>
+                )
+              })}
+              {player.group >= groups.length && (
+                <tr className="border-t border-rule">
+                  <td colSpan={3} className="py-2 pl-2 text-ink-soft">
+                    {t('pa.listEnd')}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </Card>
 
