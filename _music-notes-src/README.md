@@ -10,3 +10,5 @@ npm run build   # writes the production build to ../music-notes
 ```
 
 Stack: React 19 + TypeScript, styled-components, Tailwind CSS v4, Vite. Sound is synthesized with the Web Audio API (Karplus–Strong for guitar).
+
+Play along mode reads MIDI (`.mid`) and MusicXML (`.musicxml`, `.xml`, `.mxl`) files in the browser and keeps them in `localStorage`; nothing is uploaded. Hand positions and fingering are worked out in `src/lib/song.ts`.
