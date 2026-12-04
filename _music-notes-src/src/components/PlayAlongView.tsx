@@ -51,12 +51,25 @@ type Props = { instrument: Instrument; spelling: Spelling; sound: boolean; showN
 export function PlayAlongView({ instrument, spelling, sound, showNames }: Props) {
   const t = useT()
   const [imported, setImported] = useState<Song[]>(loadStored)
-  const [songId, setSongId] = useState(BUILTIN_SONGS[0].id)
-  const song = [...BUILTIN_SONGS, ...imported].find((s) => s.id === songId) ?? BUILTIN_SONGS[0]
+  // Each instrument keeps its own pieces: a piano score is not guitar music
+  const library = useMemo(
+    () => [...BUILTIN_SONGS[instrument], ...imported.filter((s) => (s.instrument ?? 'piano') === instrument)],
+    [imported, instrument],
+  )
+  const [songIdBy, setSongIdBy] = useState<Record<Instrument, string>>({
+    piano: BUILTIN_SONGS.piano[0].id,
+    guitar: BUILTIN_SONGS.guitar[0].id,
+  })
+  const song = library.find((s) => s.id === songIdBy[instrument]) ?? library[0]
+  const setSongId = (id: string) => setSongIdBy((all) => ({ ...all, [instrument]: id }))
   // A pianist usually wants both hands, a guitarist the tune
   const [practiseBy, setPractiseBy] = useState<Record<Instrument, Practise>>({ piano: 'both', guitar: 'R' })
   const practise = practiseBy[instrument]
   const setPractise = (value: Practise) => setPractiseBy((all) => ({ ...all, [instrument]: value }))
+  // The part you aren't practising: a pianist's other hand helps, but the bass
+  // staff of a piano score sounds wrong under a guitar, so there it starts muted
+  const [backingBy, setBackingBy] = useState<Record<Instrument, boolean>>({ piano: true, guitar: false })
+  const backing = backingBy[instrument]
   const [rate, setRate] = useState<Rate>('1')
   const [wait, setWait] = useState(false)
   const [loopOn, setLoopOn] = useState(false)
@@ -81,6 +94,8 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
   )
   const mine = useMemo(() => notes.filter(isMine), [notes, isMine])
   const other = useMemo(() => notes.filter((n) => !isMine(n)), [notes, isMine])
+  const heard = useMemo(() => (backing ? notes : mine), [backing, notes, mine])
+  const accompaniment = useMemo(() => (backing ? other : []), [backing, other])
   const groups = useMemo(() => groupByStart(mine), [mine])
   const hands = useMemo(() => (['R', 'L'] as Hand[]).filter((h) => mine.some((n) => n.hand === h)), [mine])
   const voice = guitar ? 'guitar' : 'piano'
@@ -133,8 +148,8 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
 
   const player = usePlayer({
     groups,
-    all: notes,
-    other,
+    all: heard,
+    other: accompaniment,
     end,
     bpm: song.bpm,
     rate: Number(rate),
@@ -227,7 +242,7 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
   const onImport = async (file: File | undefined) => {
     if (!file) return
     try {
-      const added = await importSong(file)
+      const added: Song = { ...(await importSong(file)), instrument }
       const next = [...imported, added]
       setImported(next)
       setUnsaved(!saveStored(next))
@@ -242,7 +257,7 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
     const next = imported.filter((s) => s.id !== song.id)
     setImported(next)
     setUnsaved(!saveStored(next))
-    setSongId(BUILTIN_SONGS[0].id)
+    setSongId(BUILTIN_SONGS[instrument][0].id)
   }
 
   // On the staff: what is sounding, or between notes the last thing played
@@ -276,14 +291,9 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
           <label className="flex items-center gap-2 text-[13px] text-ink-soft">
             {t('pa.song')}
             <select className={`${field} max-w-56`} value={song.id} onChange={(e) => setSongId(e.target.value)}>
-              {BUILTIN_SONGS.map((s) => (
+              {library.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {t('pa.demo', { title: s.title })}
-                </option>
-              ))}
-              {imported.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
+                  {s.builtin ? t('pa.demo', { title: s.title }) : s.title}
                 </option>
               ))}
             </select>
@@ -301,7 +311,9 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
             />
           </PillButton>
           {!song.builtin && <PillButton onClick={remove}>{t('pa.remove')}</PillButton>}
-          <p className="text-xs text-ink-faint">{t(unsaved ? 'pa.notSaved' : 'pa.importNote')}</p>
+          <p className="text-xs text-ink-faint">
+            {t(unsaved ? 'pa.notSaved' : guitar ? 'pa.importNoteGuitar' : 'pa.importNote')}
+          </p>
         </div>
         <div aria-live="polite">
           {importError && (
@@ -342,6 +354,11 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
           <Switch on={wait} onChange={setWait}>
             {t('pa.wait')}
           </Switch>
+          {other.length > 0 && (
+            <Switch on={backing} onChange={(on) => setBackingBy((all) => ({ ...all, [instrument]: on }))}>
+              {t(guitar ? 'pa.backingPart' : 'pa.backingHand')}
+            </Switch>
+          )}
           <div className="flex items-center gap-2">
             <Switch on={loopOn} onChange={setLoopOn}>
               {t('pa.loop')}
@@ -457,7 +474,9 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
             </dl>
           )}
           {other.length > 0 && (
-            <p className="mt-3 text-sm text-ink-soft">{t(guitar ? 'pa.otherPart' : 'pa.otherHand')}</p>
+            <p className="mt-3 text-sm text-ink-soft">
+              {t(backing ? (guitar ? 'pa.otherPart' : 'pa.otherHand') : guitar ? 'pa.mutedPart' : 'pa.mutedHand')}
+            </p>
           )}
           <p className="mt-auto pt-5 text-xs text-ink-faint">{t(guitar ? 'pa.suggestedGuitar' : 'pa.suggested')}</p>
         </Card>

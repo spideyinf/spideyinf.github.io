@@ -45,9 +45,9 @@ export default function App() {
       route.area === 'learn' ? { ...last, learn: route.mode } : { ...last, play: route.instrument },
     )
   }, [route])
-  const areas: { route: Route; label: string }[] = [
-    { route: { area: 'learn', mode: lastPage.learn }, label: t('nav.learn') },
-    { route: { area: 'play', instrument: lastPage.play }, label: t('nav.play') },
+  const areas: { route: Route; label: string; about: string }[] = [
+    { route: { area: 'learn', mode: lastPage.learn }, label: t('nav.learn'), about: t('nav.learnAbout') },
+    { route: { area: 'play', instrument: lastPage.play }, label: t('nav.play'), about: t('nav.playAbout') },
   ]
   const [spelling, setSpelling] = useState<Spelling>('sharp')
   const [labels, setLabels] = useState(false)
@@ -144,10 +144,10 @@ export default function App() {
       </div>
       <header className="mb-5">
         <h1 className="font-display text-4xl font-semibold leading-tight sm:text-5xl">{t('app.title')}</h1>
-        <p className="mt-2 max-w-xl text-ink-soft">{t(route.area === 'learn' ? 'app.tagline' : 'play.tagline')}</p>
+        <p className="mt-2 max-w-xl text-ink-soft">{t('app.tagline')}</p>
       </header>
 
-      <nav aria-label={t('nav.label')} className="mb-5 flex gap-1 border-b border-rule">
+      <nav aria-label={t('nav.label')} className="mb-5 grid grid-cols-2 gap-3 sm:gap-4">
         {areas.map((a) => {
           const current = a.route.area === route.area
           return (
@@ -155,11 +155,16 @@ export default function App() {
               key={a.route.area}
               href={routeHref(a.route)}
               aria-current={current ? 'page' : undefined}
-              className={`-mb-px rounded-t-lg border-b-2 px-4 py-2.5 font-display text-lg font-semibold transition-colors sm:text-xl ${
-                current ? 'border-hot text-ink' : 'border-transparent text-ink-faint hover:text-ink-soft'
+              className={`rounded-2xl border-2 px-4 py-3 transition-colors sm:px-5 sm:py-4 ${
+                current ? 'border-hot bg-hot-soft' : 'border-rule bg-card hover:border-ink-faint'
               }`}
             >
-              {a.label}
+              <span className="block font-display text-xl font-semibold leading-tight sm:text-2xl">{a.label}</span>
+              <span
+                className={`mt-1 block text-[13px] leading-snug sm:text-sm ${current ? 'text-ink' : 'text-ink-soft'}`}
+              >
+                {a.about}
+              </span>
             </a>
           )
         })}

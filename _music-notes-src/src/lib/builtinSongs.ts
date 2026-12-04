@@ -1,5 +1,5 @@
 import { DEMO_SONG } from './demoSong'
-import type { Hand, Song, SongNote } from './song'
+import type { Hand, Instrument, Song, SongNote } from './song'
 
 /** "G#4" → MIDI note number */
 function pitch(name: string) {
@@ -89,5 +89,11 @@ const GREENSLEEVES: Song = {
   ],
 }
 
-/** Pieces that come with the app; the first is the one a new visitor sees */
-export const BUILTIN_SONGS: Song[] = [DEMO_SONG, AMAZING_GRACE, GREENSLEEVES]
+/**
+ * Pieces that come with the app. Each instrument has its own list, and the
+ * first piece in it is the one a new visitor sees.
+ */
+export const BUILTIN_SONGS: Record<Instrument, Song[]> = {
+  piano: [DEMO_SONG],
+  guitar: [AMAZING_GRACE, GREENSLEEVES, DEMO_SONG],
+}
