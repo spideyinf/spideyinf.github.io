@@ -1,6 +1,6 @@
 import type { Hand } from '../lib/song'
 
-export type Instrument = 'piano' | 'guitar'
+export type { Instrument } from '../lib/song'
 
 /** One colour per part: the right hand or melody, and the left hand or bass */
 export const PART_COLOR: Record<Hand, string> = { R: 'var(--hot)', L: 'var(--role-5)' }
