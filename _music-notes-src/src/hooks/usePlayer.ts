@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { play } from '../lib/audio'
+import { play, type Voice } from '../lib/audio'
 import type { Group, SongNote } from '../lib/song'
 
 type Options = {
@@ -16,6 +16,8 @@ type Options = {
   /** Hold at each note until the player presses it */
   wait: boolean
   sound: boolean
+  /** The instrument the app plays the piece with */
+  voice: Voice
   /** Called with the position in beats whenever it changes */
   onFrame: (beat: number) => void
 }
@@ -79,12 +81,12 @@ export function usePlayer(options: Options) {
 
   /** Wait mode: sounds the accompaniment up to (or including) the current beat */
   const accompany = (upTo: number, inclusive: boolean) => {
-    const { other, sound } = o.current
+    const { other, sound, voice } = o.current
     while (next.current < other.length) {
       const n = other[next.current]
       if (inclusive ? n.start > upTo + EPS : n.start >= upTo - EPS) break
       // After a jump forward, don't dump every skipped note at once
-      if (sound && n.start >= upTo - 0.3) play(n.midi, 'piano')
+      if (sound && n.start >= upTo - 0.3) play(n.midi, voice)
       next.current++
     }
   }
@@ -94,7 +96,7 @@ export function usePlayer(options: Options) {
     let raf = 0
     let last = performance.now()
     const frame = (now: number) => {
-      const { groups, all, end, bpm, rate, loop, wait, sound } = o.current
+      const { groups, all, end, bpm, rate, loop, wait, sound, voice } = o.current
       const beatsPerSecond = (bpm * rate) / 60
       const stop = loop ? loop[1] : end
       let p = pos.current + Math.min(0.1, (now - last) / 1000) * beatsPerSecond
@@ -108,7 +110,7 @@ export function usePlayer(options: Options) {
         const horizon = Math.min(p + LOOKAHEAD_S * beatsPerSecond, stop)
         while (next.current < all.length && all[next.current].start < horizon) {
           const n = all[next.current++]
-          if (sound) play(n.midi, 'piano', Math.max(0, (n.start - p) / beatsPerSecond))
+          if (sound) play(n.midi, voice, Math.max(0, (n.start - p) / beatsPerSecond))
         }
         while (group.current + 1 < groups.length && groups[group.current + 1].start <= p + EPS) group.current++
       }
