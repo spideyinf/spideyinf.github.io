@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChordsView } from './components/ChordsView'
 import { Fretboard } from './components/Fretboard'
 import { Piano } from './components/Piano'
+import { PlayAlongView } from './components/PlayAlongView'
 import { Grip, Handle, SortableStack } from './components/SortableStack'
 import { Staff } from './components/Staff'
 import { Card, CardTitle, PillButton, Segmented, Switch } from './components/ui'
@@ -27,7 +28,7 @@ import {
 } from './lib/music'
 import { markPaint, type MarkFn, type PaintFn, type StaffNote } from './lib/types'
 
-type Mode = 'explore' | 'chords' | 'quiz'
+type Mode = 'explore' | 'chords' | 'quiz' | 'play'
 
 export default function App() {
   const t = useT()
@@ -139,6 +140,7 @@ export default function App() {
             { value: 'explore', label: t('mode.explore') },
             { value: 'chords', label: t('mode.chords') },
             { value: 'quiz', label: t('mode.quiz') },
+            { value: 'play', label: t('mode.play') },
           ]}
         />
       </header>
@@ -171,7 +173,9 @@ export default function App() {
         </Switch>
       </div>
 
-      {mode === 'chords' ? (
+      {mode === 'play' ? (
+        <PlayAlongView spelling={spelling} sound={sound} showNames={labels} />
+      ) : mode === 'chords' ? (
         <ChordsView c={chord} spelling={spelling} sound={sound} showNames={labels} />
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -303,47 +307,49 @@ export default function App() {
         </div>
       )}
 
-      <div className="mt-5">
-        <SortableStack
-          initial={['piano', 'guitar']}
-          label={(id, dir) => t('drag.label', { name: t(id === 'piano' ? 'piano.title' : 'guitar.title'), dir })}
-          render={(id, handle) =>
-            id === 'piano' ? (
-              <Card>
-                <CardTitle hint={mode === 'chords' ? t('piano.hintChords') : t('piano.hint')}>
-                  <Handle {...handle}>
-                    <Grip />
-                    {t('piano.title')}
-                  </Handle>
-                </CardTitle>
-                <Piano
-                  paint={paint}
-                  spelling={spelling}
-                  showLabels={labels}
-                  focus={pianoFocus}
-                  onPress={(m) => press(m, 'piano')}
-                />
-              </Card>
-            ) : (
-              <Card>
-                <CardTitle hint={mode === 'chords' ? t('guitar.hintChords') : t('guitar.hint')}>
-                  <Handle {...handle}>
-                    <Grip />
-                    {t('guitar.title')}
-                  </Handle>
-                </CardTitle>
-                <Fretboard
-                  paint={paint}
-                  muted={mode === 'chords' ? chord.muted : undefined}
-                  spelling={spelling}
-                  showLabels={labels}
-                  onPress={(m) => press(m, 'guitar')}
-                />
-              </Card>
-            )
-          }
-        />
-      </div>
+      {mode !== 'play' && (
+        <div className="mt-5">
+          <SortableStack
+            initial={['piano', 'guitar']}
+            label={(id, dir) => t('drag.label', { name: t(id === 'piano' ? 'piano.title' : 'guitar.title'), dir })}
+            render={(id, handle) =>
+              id === 'piano' ? (
+                <Card>
+                  <CardTitle hint={mode === 'chords' ? t('piano.hintChords') : t('piano.hint')}>
+                    <Handle {...handle}>
+                      <Grip />
+                      {t('piano.title')}
+                    </Handle>
+                  </CardTitle>
+                  <Piano
+                    paint={paint}
+                    spelling={spelling}
+                    showLabels={labels}
+                    focus={pianoFocus}
+                    onPress={(m) => press(m, 'piano')}
+                  />
+                </Card>
+              ) : (
+                <Card>
+                  <CardTitle hint={mode === 'chords' ? t('guitar.hintChords') : t('guitar.hint')}>
+                    <Handle {...handle}>
+                      <Grip />
+                      {t('guitar.title')}
+                    </Handle>
+                  </CardTitle>
+                  <Fretboard
+                    paint={paint}
+                    muted={mode === 'chords' ? chord.muted : undefined}
+                    spelling={spelling}
+                    showLabels={labels}
+                    onPress={(m) => press(m, 'guitar')}
+                  />
+                </Card>
+              )
+            }
+          />
+        </div>
+      )}
 
       <footer className="mt-10 text-center text-xs text-ink-faint">
         <FormattedMessage
