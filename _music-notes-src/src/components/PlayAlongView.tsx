@@ -38,9 +38,6 @@ function saveStored(songs: Song[]) {
   }
 }
 
-/** How many note groups the "coming up" list shows */
-const LIST_ROWS = 8
-
 type Practise = 'both' | Hand
 type Rate = '0.5' | '0.75' | '1'
 type MidiState = 'off' | 'on' | 'none' | 'denied'
@@ -526,70 +523,6 @@ export function PlayAlongView({ spelling, sound, showNames }: Props) {
               })}
             </div>
           </div>
-        </div>
-      </Card>
-
-      <Card>
-        <CardTitle hint={t('pa.listHint')}>{t('pa.listTitle')}</CardTitle>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[26rem] border-collapse text-left text-sm">
-            <thead>
-              <tr className="text-xs font-medium uppercase tracking-wider text-ink-faint">
-                <th className="w-24 py-1.5 pr-3 font-medium">{t('pa.listWhen')}</th>
-                {(['L', 'R'] as Hand[])
-                  .filter((h) => hands.includes(h))
-                  .map((h) => (
-                    <th key={h} className="py-1.5 pr-3 font-medium" style={{ color: HAND_COLOR[h] }}>
-                      {handName(h)}
-                    </th>
-                  ))}
-              </tr>
-            </thead>
-            <tbody>
-              {groups.slice(player.group, player.group + LIST_ROWS).map((g, row) => {
-                const bar = barAt(g.start)
-                const beat = Math.round((g.start - bars[bar] + 1) * 100) / 100
-                return (
-                  <tr key={g.start} className={`border-t border-rule ${row === 0 ? 'bg-well' : ''}`}>
-                    <td className="py-1.5 pl-2 pr-3 tabular-nums text-ink-soft">
-                      {bar + 1} · {beat}
-                    </td>
-                    {(['L', 'R'] as Hand[])
-                      .filter((h) => hands.includes(h))
-                      .map((h) => (
-                        <td key={h} className="py-1.5 pr-3">
-                          <span className="flex flex-wrap gap-1.5">
-                            {g.notes
-                              .filter((n) => n.hand === h)
-                              .map((n) => (
-                                <span
-                                  key={n.midi}
-                                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[13px] font-semibold"
-                                  style={{ background: HAND_COLOR[h], color: DARK_TEXT, opacity: row === 0 ? 1 : 0.75 }}
-                                >
-                                  {noteName(n.midi, spelling)}
-                                  {n.finger && (
-                                    <span className="rounded-full bg-white/60 px-1 text-[11px] font-bold">
-                                      {n.finger}
-                                    </span>
-                                  )}
-                                </span>
-                              ))}
-                          </span>
-                        </td>
-                      ))}
-                  </tr>
-                )
-              })}
-              {player.group >= groups.length && (
-                <tr className="border-t border-rule">
-                  <td colSpan={3} className="py-2 pl-2 text-ink-soft">
-                    {t('pa.listEnd')}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
         </div>
       </Card>
 
