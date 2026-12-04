@@ -43,12 +43,14 @@ type Props = {
   paint: PaintFn
   /** Strings not played in the current chord shape (string 1 first) */
   muted?: boolean[]
+  /** Frets the fretting hand covers right now, first and last */
+  zone?: [number, number]
   spelling: Spelling
   showLabels: boolean
   onPress: (midi: number, stringIdx: number, fret: number) => void
 }
 
-export function Fretboard({ paint, muted, spelling, showLabels, onPress }: Props) {
+export function Fretboard({ paint, muted, zone, spelling, showLabels, onPress }: Props) {
   const t = useT()
   return (
     <div className="overflow-x-auto pb-2 [scrollbar-width:thin]">
@@ -74,6 +76,18 @@ export function Fretboard({ paint, muted, spelling, showLabels, onPress }: Props
             </text>
           </g>
         ))}
+        {zone && (
+          <rect
+            x={fretX(Math.max(0, zone[0] - 1))}
+            y={TOP - 16}
+            width={fretX(Math.min(FRETS, zone[1])) - fretX(Math.max(0, zone[0] - 1))}
+            height={BOARD_BOTTOM - TOP + 16}
+            fill="var(--hot)"
+            opacity={0.16}
+            pointerEvents="none"
+            style={{ transition: 'x 0.3s, width 0.3s' }}
+          />
+        )}
         <rect x={NUT_X - 5} y={TOP - 16} width={7} height={BOARD_BOTTOM - TOP + 16} fill="var(--nut)" />
         <text x={cellX(0)} y={H - 10} textAnchor="middle" fontSize={11} fill="var(--ink-faint)" className="lbl">
           {t('fret.open')}

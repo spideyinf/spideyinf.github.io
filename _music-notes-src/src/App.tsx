@@ -4,11 +4,13 @@ import { ChordsView } from './components/ChordsView'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Fretboard } from './components/Fretboard'
 import { Piano } from './components/Piano'
+import type { Instrument } from './components/playAlong'
 import { PlayAlongView } from './components/PlayAlongView'
 import { Grip, Handle, SortableStack } from './components/SortableStack'
 import { Staff } from './components/Staff'
 import { Card, CardTitle, PillButton, Segmented, Switch } from './components/ui'
 import { useChord } from './hooks/useChord'
+import { routeHref, useRoute, type LearnMode, type Route } from './hooks/useRoute'
 import { LanguageSwitch } from './components/LanguageSwitch'
 import { useT } from './i18n'
 import { LEVELS, useQuiz, type Level, type Prompt } from './hooks/useQuiz'
@@ -29,12 +31,24 @@ import {
 } from './lib/music'
 import { markPaint, type MarkFn, type PaintFn, type StaffNote } from './lib/types'
 
-type Mode = 'explore' | 'chords' | 'quiz' | 'play'
+type Mode = LearnMode | 'play'
 
 export default function App() {
   const t = useT()
   const fretLabel = (f: number) => (f === 0 ? t('fret.open') : t('fret.n', { n: f }))
-  const [mode, setMode] = useState<Mode>('explore')
+  const [route, go] = useRoute()
+  const mode: Mode = route.area === 'learn' ? route.mode : 'play'
+  // Each area remembers the page you were on, so its tab brings you back there
+  const [lastPage, setLastPage] = useState<{ learn: LearnMode; play: Instrument }>({ learn: 'explore', play: 'piano' })
+  useEffect(() => {
+    setLastPage((last) =>
+      route.area === 'learn' ? { ...last, learn: route.mode } : { ...last, play: route.instrument },
+    )
+  }, [route])
+  const areas: { route: Route; label: string }[] = [
+    { route: { area: 'learn', mode: lastPage.learn }, label: t('nav.learn') },
+    { route: { area: 'play', instrument: lastPage.play }, label: t('nav.play') },
+  ]
   const [spelling, setSpelling] = useState<Spelling>('sharp')
   const [labels, setLabels] = useState(false)
   const [allOctaves, setAllOctaves] = useState(true)
@@ -128,25 +142,52 @@ export default function App() {
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-hot">{t('app.eyebrow')}</p>
         <LanguageSwitch />
       </div>
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-4xl font-semibold leading-tight sm:text-5xl">{t('app.title')}</h1>
-          <p className="mt-2 max-w-xl text-ink-soft">{t('app.tagline')}</p>
-        </div>
-        <Segmented
-          label={t('mode.label')}
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'explore', label: t('mode.explore') },
-            { value: 'chords', label: t('mode.chords') },
-            { value: 'quiz', label: t('mode.quiz') },
-            { value: 'play', label: t('mode.play') },
-          ]}
-        />
+      <header className="mb-5">
+        <h1 className="font-display text-4xl font-semibold leading-tight sm:text-5xl">{t('app.title')}</h1>
+        <p className="mt-2 max-w-xl text-ink-soft">{t(route.area === 'learn' ? 'app.tagline' : 'play.tagline')}</p>
       </header>
 
+      <nav aria-label={t('nav.label')} className="mb-5 flex gap-1 border-b border-rule">
+        {areas.map((a) => {
+          const current = a.route.area === route.area
+          return (
+            <a
+              key={a.route.area}
+              href={routeHref(a.route)}
+              aria-current={current ? 'page' : undefined}
+              className={`-mb-px rounded-t-lg border-b-2 px-4 py-2.5 font-display text-lg font-semibold transition-colors sm:text-xl ${
+                current ? 'border-hot text-ink' : 'border-transparent text-ink-faint hover:text-ink-soft'
+              }`}
+            >
+              {a.label}
+            </a>
+          )
+        })}
+      </nav>
+
       <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-rule bg-card px-4 py-3">
+        {route.area === 'learn' ? (
+          <Segmented
+            label={t('mode.label')}
+            value={route.mode}
+            onChange={(m) => go({ area: 'learn', mode: m })}
+            options={[
+              { value: 'explore', label: t('mode.explore') },
+              { value: 'chords', label: t('mode.chords') },
+              { value: 'quiz', label: t('mode.quiz') },
+            ]}
+          />
+        ) : (
+          <Segmented
+            label={t('nav.instrument')}
+            value={route.instrument}
+            onChange={(i) => go({ area: 'play', instrument: i })}
+            options={[
+              { value: 'piano', label: t('piano.title') },
+              { value: 'guitar', label: t('guitar.title') },
+            ]}
+          />
+        )}
         <Segmented
           label={t('settings.accidentals')}
           value={spelling}
@@ -184,7 +225,12 @@ export default function App() {
             </Card>
           )}
         >
-          <PlayAlongView spelling={spelling} sound={sound} showNames={labels} />
+          <PlayAlongView
+            instrument={route.area === 'play' ? route.instrument : 'piano'}
+            spelling={spelling}
+            sound={sound}
+            showNames={labels}
+          />
         </ErrorBoundary>
       ) : mode === 'chords' ? (
         <ChordsView c={chord} spelling={spelling} sound={sound} showNames={labels} />
