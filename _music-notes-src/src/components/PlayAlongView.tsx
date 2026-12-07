@@ -6,10 +6,12 @@ import { BUILTIN_SONGS } from '../lib/builtinSongs'
 import { arrangeForGuitar, type GuitarNote } from '../lib/guitar'
 import { noteName, staffSpelling, type Spelling } from '../lib/music'
 import { groupByStart, prepare, songEnd, type Hand, type Song } from '../lib/song'
-import { ImportError, importSong, sanitize, type ImportProblem } from '../lib/songImport'
+import { ImportError, importSong, joinSongs, sanitize, type ImportProblem } from '../lib/songImport'
 import type { StaffNote } from '../lib/types'
 import { GuitarStage } from './GuitarStage'
 import { PianoStage } from './PianoStage'
+import { ReviewView } from './ReviewView'
+import { SheetImport } from './SheetImport'
 import { PART_COLOR, type Instrument } from './playAlong'
 import { Staff } from './Staff'
 import { Card, CardTitle, PillButton, Segmented, Switch } from './ui'
@@ -78,6 +80,8 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
   const [loopFrom, setLoopFrom] = useState(1)
   const [loopTo, setLoopTo] = useState(4)
   const [importError, setImportError] = useState<{ file: string; problem: ImportProblem } | null>(null)
+  // A piece being checked against its sheet before it is saved, with pictures of its pages
+  const [review, setReview] = useState<{ song: Song; pages: string[] } | null>(null)
   const [unsaved, setUnsaved] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
   const [midi, setMidi] = useState<MidiState>('off')
@@ -236,15 +240,25 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
         seek(bars[Math.min(bars.length - 1, Math.max(0, e.key === 'ArrowLeft' ? back : here + 1))])
       }
     }
+    // While a piece is being reviewed, the keys belong to the editor
+    if (review) return
     window.addEventListener('keydown', onDown)
     return () => window.removeEventListener('keydown', onDown)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bars, seek, toggle])
+  }, [bars, seek, toggle, review])
 
-  const onImport = async (file: File | undefined) => {
-    if (!file) return
+  const onImport = async (files: File[]) => {
+    if (!files.length) return
+    // Several files chosen together are the pages of one piece, in name order
+    const ordered = [...files].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+    let reading = ordered[0]
     try {
-      const added = await importSong(file)
+      const parts: Song[] = []
+      for (const file of ordered) {
+        reading = file
+        parts.push(await importSong(file))
+      }
+      const added = joinSongs(parts)
       const next = [...imported, added]
       setImported(next)
       setUnsaved(!saveStored(next))
@@ -252,8 +266,28 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
       setImportError(null)
     } catch (error) {
       // The piece that was playing stays; only the message changes
-      setImportError({ file: file.name, problem: error instanceof ImportError ? error.problem : 'unknown' })
+      setImportError({ file: reading.name, problem: error instanceof ImportError ? error.problem : 'unknown' })
     }
+  }
+  const openReview = (piece: Song, pages: string[]) => {
+    stop()
+    setReview({ song: piece, pages })
+  }
+  const closeReview = () => {
+    review?.pages.forEach((url) => URL.revokeObjectURL(url))
+    setReview(null)
+  }
+  const saveReview = (checked: Song) => {
+    const clean = sanitize(checked)
+    if (clean) {
+      const next = imported.some((s) => s.id === clean.id)
+        ? imported.map((s) => (s.id === clean.id ? clean : s))
+        : [...imported, clean]
+      setImported(next)
+      setUnsaved(!saveStored(next))
+      setSongId(clean.id)
+    }
+    closeReview()
   }
   const remove = () => {
     const next = imported.filter((s) => s.id !== song.id)
@@ -286,6 +320,19 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
     pos: player.pos,
   }
 
+  if (review)
+    return (
+      <ReviewView
+        key={review.song.id}
+        song={review.song}
+        pages={review.pages}
+        spelling={spelling}
+        sound={sound}
+        onSave={saveReview}
+        onCancel={closeReview}
+      />
+    )
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <Card>
@@ -305,13 +352,15 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
             <input
               type="file"
               accept=".mid,.midi,.musicxml,.xml,.mxl"
+              multiple
               className="sr-only"
               onChange={(e) => {
-                void onImport(e.target.files?.[0])
+                void onImport([...(e.target.files ?? [])])
                 e.target.value = ''
               }}
             />
           </PillButton>
+          {!song.builtin && <PillButton onClick={() => openReview(song, [])}>{t('pa.edit')}</PillButton>}
           {!song.builtin && <PillButton onClick={remove}>{t('pa.remove')}</PillButton>}
           <p className="text-xs text-ink-faint">{t(unsaved ? 'pa.notSaved' : 'pa.importNote')}</p>
         </div>
@@ -323,6 +372,8 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
             </p>
           )}
         </div>
+
+        <SheetImport onReady={openReview} />
 
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="flex gap-2">

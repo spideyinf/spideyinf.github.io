@@ -20,6 +20,8 @@ export type Song = {
   bars: number[]
   notes: SongNote[]
   builtin?: boolean
+  /** For a scanned score: the page (counted from 0) each bar is on */
+  pages?: number[]
 }
 
 /** A stretch of music one hand can play without moving along the keyboard */

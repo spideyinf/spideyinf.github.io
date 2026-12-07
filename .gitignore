@@ -1,1 +1,7 @@
 */.DS_Store
+# Local settings and secrets (for example a converter TOKEN) never belong in the repo
+.env
+.env.*
+!.env.example
+*.pem
+*.key

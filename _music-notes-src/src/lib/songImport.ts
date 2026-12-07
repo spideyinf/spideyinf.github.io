@@ -98,7 +98,38 @@ export function sanitize(song: Song): Song | null {
     bpm,
     bars: bars.length ? bars : [0],
     notes,
+    // Page numbers only make sense while they still line up with the bars
+    pages:
+      Array.isArray(song.pages) && song.pages.length === bars.length && song.pages.every(Number.isInteger)
+        ? song.pages
+        : undefined,
   }
+}
+
+/**
+ * Joins pieces end to end into one, in the order given: the pages of a score
+ * exported one file each, or the movements Audiveris splits a book into.
+ */
+export function joinSongs(songs: Song[]): Song {
+  if (songs.length === 1) return songs[0]
+  const notes: SongNote[] = []
+  const bars: number[] = []
+  const pages: number[] = []
+  let offset = 0
+  let page = 0
+  for (const song of songs) {
+    for (const n of song.notes) notes.push({ ...n, start: round(n.start + offset) })
+    for (const b of song.bars) bars.push(round(b + offset))
+    // Without page marks the next piece is taken to start on the following page
+    for (const p of song.pages ?? song.bars.map(() => 0)) pages.push(page + p)
+    page = pages[pages.length - 1] + 1
+    // The next piece starts where this one's last bar ends
+    const last = song.bars[song.bars.length - 1] ?? 0
+    const usual = song.bars.length > 1 ? last - song.bars[song.bars.length - 2] : 4
+    const end = Math.max(last + usual, ...song.notes.map((n) => n.start + n.dur))
+    offset = round(offset + last + Math.ceil((end - last) / usual - 1e-6) * usual)
+  }
+  return { ...songs[0], notes, bars, pages }
 }
 
 const round = (beats: number) => Math.round(beats * 1000) / 1000
@@ -222,6 +253,9 @@ function parseMusicXml(text: string, fallbackTitle: string): Omit<Song, 'id'> {
   const parts = [...root.querySelectorAll(':scope > part')].map((part) => {
     const notes: (SongNote & { staff: number })[] = []
     const bars: number[] = []
+    const pages: number[] = []
+    let page = 0
+    let firstPage = 0
     const tied = new Map<string, SongNote>()
     let divisions = 1
     let barLength = 4
@@ -230,7 +264,14 @@ function parseMusicXml(text: string, fallbackTitle: string): Omit<Song, 'id'> {
       let t = barStart
       let reached = barStart
       let chordStart = barStart
+      // A scanned score marks where each new page begins
+      const print = measure.querySelector(':scope > print')
+      const numbered = Number(print?.getAttribute('page-number'))
+      if (bars.length && numbered >= 1) page = Math.max(page, numbered - 1 - firstPage)
+      else if (bars.length && print?.getAttribute('new-page') === 'yes') page++
+      else if (!bars.length && numbered >= 1) firstPage = numbered - 1
       bars.push(round(barStart))
+      pages.push(page)
       for (const el of measure.children) {
         const tempo = el.matches('sound[tempo]') ? el : el.querySelector('sound[tempo]')
         if (tempo && !bpm) bpm = Number(tempo.getAttribute('tempo'))
@@ -279,7 +320,7 @@ function parseMusicXml(text: string, fallbackTitle: string): Omit<Song, 'id'> {
       // Pickup bars are shorter than the time signature says
       barStart = measure.getAttribute('implicit') === 'yes' && reached > barStart ? reached : barStart + barLength
     }
-    return { notes, bars }
+    return { notes, bars, pages }
   })
 
   // A piano part has two staves; otherwise treat the first two parts as the two hands
@@ -294,6 +335,7 @@ function parseMusicXml(text: string, fallbackTitle: string): Omit<Song, 'id'> {
     by: text1('identification > creator[type="composer"]') || undefined,
     bpm: Math.round(bpm || 100),
     bars: used[0]?.bars ?? [0],
+    pages: used[0]?.pages.some((p) => p > 0) ? used[0].pages : undefined,
     notes,
   }
 }
