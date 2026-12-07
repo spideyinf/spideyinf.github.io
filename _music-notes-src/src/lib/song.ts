@@ -20,8 +20,6 @@ export type Song = {
   bars: number[]
   notes: SongNote[]
   builtin?: boolean
-  /** Which instrument's library an imported piece belongs to (piano when missing) */
-  instrument?: Instrument
 }
 
 /** A stretch of music one hand can play without moving along the keyboard */
