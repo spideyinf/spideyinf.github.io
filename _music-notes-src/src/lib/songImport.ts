@@ -98,7 +98,6 @@ export function sanitize(song: Song): Song | null {
     bpm,
     bars: bars.length ? bars : [0],
     notes,
-    instrument: song.instrument === 'guitar' ? 'guitar' : 'piano',
   }
 }
 

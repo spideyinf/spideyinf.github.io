@@ -16,9 +16,14 @@ import { Card, CardTitle, PillButton, Segmented, Switch } from './ui'
 
 const EPS = 1e-4
 
-const STORE = 'note-map:songs'
+/** Imported pieces live in the browser's local storage under this key, shared by both instruments */
+const STORE = 'note-map:pieces'
+/** Where they were kept before; that data is cleared on the next visit */
+const OLD_STORE = 'note-map:songs'
+
 function loadStored(): Song[] {
   try {
+    localStorage.removeItem(OLD_STORE)
     const saved: unknown = JSON.parse(localStorage.getItem(STORE) ?? '[]')
     // Whatever is in storage, only pieces that can really be played come back
     return Array.isArray(saved) ? saved.flatMap((song) => sanitize(song as Song) ?? []) : []
@@ -51,11 +56,8 @@ type Props = { instrument: Instrument; spelling: Spelling; sound: boolean; showN
 export function PlayAlongView({ instrument, spelling, sound, showNames }: Props) {
   const t = useT()
   const [imported, setImported] = useState<Song[]>(loadStored)
-  // Each instrument keeps its own pieces: a piano score is not guitar music
-  const library = useMemo(
-    () => [...BUILTIN_SONGS[instrument], ...imported.filter((s) => (s.instrument ?? 'piano') === instrument)],
-    [imported, instrument],
-  )
+  // Each instrument has its own built-in pieces; imported files are shared by both
+  const library = useMemo(() => [...BUILTIN_SONGS[instrument], ...imported], [imported, instrument])
   const [songIdBy, setSongIdBy] = useState<Record<Instrument, string>>({
     piano: BUILTIN_SONGS.piano[0].id,
     guitar: BUILTIN_SONGS.guitar[0].id,
@@ -242,7 +244,7 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
   const onImport = async (file: File | undefined) => {
     if (!file) return
     try {
-      const added: Song = { ...(await importSong(file)), instrument }
+      const added = await importSong(file)
       const next = [...imported, added]
       setImported(next)
       setUnsaved(!saveStored(next))
@@ -311,9 +313,7 @@ export function PlayAlongView({ instrument, spelling, sound, showNames }: Props)
             />
           </PillButton>
           {!song.builtin && <PillButton onClick={remove}>{t('pa.remove')}</PillButton>}
-          <p className="text-xs text-ink-faint">
-            {t(unsaved ? 'pa.notSaved' : guitar ? 'pa.importNoteGuitar' : 'pa.importNote')}
-          </p>
+          <p className="text-xs text-ink-faint">{t(unsaved ? 'pa.notSaved' : 'pa.importNote')}</p>
         </div>
         <div aria-live="polite">
           {importError && (

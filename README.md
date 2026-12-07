@@ -11,7 +11,7 @@
   - See any note or chord on the piano, the grand staff, guitar sheet music and the fretboard at once, hear it, and quiz yourself (read, name or ear).
   - English and Vietnamese UI (react-intl).
   - Chords mode: build 9 basic chord types step by step (root → 3rd → 5th → 7th), with inversions, guitar shapes and per-instrument rules.
-  - Play along (its own section, separate from the note-learning pages): follow a piece on the piano (falling notes over a keyboard, suggested fingering and hand positions) or the guitar (scrolling tab over a fretboard, suggested strings, frets and fingers). Tempo, bar loop and a wait-for-me mode. Public-domain pieces are built in, and you can import your own MIDI or MusicXML files; they stay in the browser, in a separate library for each instrument.
+  - Play along (its own section, separate from the note-learning pages): follow a piece on the piano (falling notes over a keyboard, suggested fingering and hand positions) or the guitar (scrolling tab over a fretboard, suggested strings, frets and fingers). Tempo, bar loop and a wait-for-me mode. Public-domain pieces are built in, and you can import your own MIDI or MusicXML files; they stay in the browser (local storage key `note-map:pieces`) and are shared by both instruments.
   - React + TypeScript, styled-components and Tailwind CSS, built with Vite. Source in [`_music-notes-src`](https://github.com/spideyinf/spideyinf.github.io/tree/master/_music-notes-src); run `npm run build` there to rebuild `music-notes/`.
 
 ## June 2017 - November 2017 Techmaster front-end exercises and projects
