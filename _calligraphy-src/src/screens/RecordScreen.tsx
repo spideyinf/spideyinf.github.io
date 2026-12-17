@@ -18,6 +18,7 @@ import {
 import { go, href } from '../lib/router'
 import { theme } from '../theme'
 import fibers from '../assets/paper/lightpaperfibers.png'
+import { APP_HANDS } from '../lib/appHands/constants'
 
 // All 52 targets: capitals first, then lowercase.
 const TARGETS = [...LETTERS, ...LETTERS.map((l) => l.toLowerCase())]
@@ -67,6 +68,14 @@ const Chip = styled.button<{ $on: boolean; $done: boolean }>`
   color: ${({ $done, theme }) => ($done ? theme.color.ink : theme.color.inkSoft)};
   opacity: ${({ $done, $on }) => ($done || $on ? 1 : 0.5)};
   box-shadow: inset 0 -1.5px 0 ${({ $on, theme }) => ($on ? theme.color.vermilion : 'transparent')};
+`
+const Tab = styled.a<{ $on: boolean }>`
+  padding: 7px 12px;
+  border-radius: 999px;
+  font: 600 14px ${({ theme }) => theme.font.sans};
+  text-decoration: none;
+  color: ${({ $on, theme }) => ($on ? theme.color.paper : theme.color.ink)};
+  background: ${({ $on, theme }) => ($on ? theme.color.cobalt : theme.color.tint)};
 `
 const Field = styled.label`
   display: block;
@@ -237,6 +246,17 @@ export function RecordScreen() {
           <div className="font-sans text-[12.5px] text-ink-soft">{count} of 52 letters recorded</div>
         </div>
       </TopBar>
+
+      <nav className="flex flex-wrap gap-2 px-[14px] pb-2" aria-label="Hand">
+        <Tab href={href.record} $on>
+          Your hand
+        </Tab>
+        {APP_HANDS.map((h) => (
+          <Tab key={h.id} href={`#/record/${h.id}/${target.toLowerCase()}`} $on={false}>
+            {h.name} (app)
+          </Tab>
+        ))}
+      </nav>
 
       <p className="m-0 px-[14px] pb-2 font-sans text-[13px] leading-snug text-ink-soft">
         Write <b className="font-semibold text-ink">{target}</b> once, in the order you'd teach it. Each time you lift

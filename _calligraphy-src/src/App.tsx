@@ -19,6 +19,8 @@ import { PagesScreen } from './screens/PagesScreen'
 import { ParagraphScreen } from './screens/ParagraphScreen'
 import { PrefaceScreen } from './screens/PrefaceScreen'
 import { RecordScreen } from './screens/RecordScreen'
+import { AppHandScreen } from './screens/AppHandScreen'
+import { isAppHand } from './lib/appHands'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { TraceScreen } from './screens/TraceScreen'
 
@@ -97,7 +99,7 @@ function screen(route: ReturnType<typeof useRoute>) {
     case 'preface':
       return <PrefaceScreen />
     case 'record':
-      return <RecordScreen />
+      return isAppHand(route.hand) ? <AppHandScreen key={route.hand} hand={route.hand} letter={route.letter} /> : <RecordScreen />
     default:
       return <HomeScreen />
   }

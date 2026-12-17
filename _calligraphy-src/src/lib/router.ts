@@ -7,7 +7,7 @@ export type Route =
   | { name: 'abc'; letter: string }
   | { name: 'quotes' }
   | { name: 'write'; quoteId: string }
-  | { name: 'record' }
+  | { name: 'record'; hand?: string; letter?: string }
   | { name: 'hands' }
   | { name: 'preface' }
   | { name: 'guide' }
@@ -28,7 +28,7 @@ export function parse(hash: string): Route {
   if (a === 'abc') return /^[A-Z]$/.test(b ?? '') ? { name: 'abc', letter: b } : { name: 'letters' }
   if (a === 'paragraph' && b) return { name: 'write', quoteId: decodeURIComponent(b) }
   if (a === 'paragraph') return { name: 'quotes' }
-  if (a === 'record') return { name: 'record' }
+  if (a === 'record') return { name: 'record', hand: b || undefined, letter: c ? decodeURIComponent(c) : undefined }
   if (a === 'hands') return { name: 'hands' }
   if (a === 'trace') return { name: 'trace' }
   if (a === 'pages') return { name: 'pages' }
