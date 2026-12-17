@@ -12,6 +12,7 @@ export const FLAGS = [
   { key: 'retrace', label: 'Retrace', hint: 'Starts by running back over the end of the previous step' },
   { key: 'fork', label: 'Fork', hint: 'With retrace: the previous stem keeps only its own width, this step draws where they part' },
   { key: 'link', label: 'Link', hint: 'Starts on a dot and keeps the joint between them' },
+  { key: 'split', label: 'Split', hint: 'Where this step runs beside an earlier one, each keeps only its own side of the ink' },
   { key: 'exact', label: 'Exact', hint: 'Use the points as drawn, without snapping them onto the letter' },
 ] as const
 
