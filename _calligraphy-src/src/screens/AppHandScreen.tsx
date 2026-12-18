@@ -32,7 +32,7 @@ import {
   RAW_LINE,
   STEP_COLORS,
 } from '../lib/appHands/constants'
-import { penLine } from '../lib/penLine'
+import { penLineFor, type Pt as LinePt } from '../lib/penLine'
 
 const TARGETS = [...LETTERS.map((l) => l.toLowerCase()), ...LETTERS]
 
@@ -161,17 +161,17 @@ function polyline(ctx: CanvasRenderingContext2D, pts: Pt[]) {
   ctx.stroke()
 }
 
-type Look = { ghost: boolean; pen: number; raw: boolean }
+type Look = { ghost: boolean; pen: number; raw: boolean; line: (raw: LinePt[]) => LinePt[] }
 
 function drawSteps(ctx: CanvasRenderingContext2D, steps: AppStep[], f: Frame, look: Look) {
-  const { ghost, pen, raw } = look
+  const { ghost, pen, raw, line } = look
   const at = ([x, y]: Pt): Pt => [f.ox + x * f.s, f.base - y * f.s]
   steps.forEach((st, k) => {
     const c = color(k)
     const recorded = st.pts.map(at)
     if (!recorded.length) return
     const wide = !ghost && pen > 0
-    const pts = wide && !st.dot ? penLine(st.pts).map(at) : recorded
+    const pts = wide && !st.dot ? line(st.pts).map(at) : recorded
     ctx.globalAlpha = ghost ? 0.55 : 1
     ctx.strokeStyle = c
     ctx.fillStyle = c
@@ -329,8 +329,8 @@ export function AppHandScreen({ hand, letter }: { hand: AppHandId; letter?: stri
     ctx.textBaseline = 'alphabetic'
     ctx.fillText(target, ox, base)
     ctx.globalAlpha = 1
-    if (showCurrent) drawSteps(ctx, current, frame, { ghost: true, pen: 0, raw: false })
-    drawSteps(ctx, steps, frame, { ghost: false, pen: info.pen, raw: showRaw })
+    if (showCurrent) drawSteps(ctx, current, frame, { ghost: true, pen: 0, raw: false, line: penLineFor(hand) })
+    drawSteps(ctx, steps, frame, { ghost: false, pen: info.pen, raw: showRaw, line: penLineFor(hand) })
     const cur = live.current
     if (cur && cur.raw.length) {
       const k = redraw ?? steps.length
@@ -342,7 +342,7 @@ export function AppHandScreen({ hand, letter }: { hand: AppHandId; letter?: stri
       polyline(ctx, cur.raw)
       ctx.globalAlpha = 1
     }
-  }, [frame, metrics, size, alpha, target, showCurrent, showRaw, current, steps, info.pen, redraw])
+  }, [frame, metrics, size, alpha, target, showCurrent, showRaw, current, steps, info.pen, hand, redraw])
 
   useEffect(paint, [paint])
 

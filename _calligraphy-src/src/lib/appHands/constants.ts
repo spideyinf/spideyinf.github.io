@@ -3,7 +3,7 @@ import copperplateFont from '../../assets/fonts/app/Kapakana-Light.ttf?url'
 
 export const APP_HANDS = [
   { id: 'business', name: 'Business', font: 'WTL Business Cursive', url: businessFont, pen: 0.14 },
-  { id: 'copperplate', name: 'Copperplate', font: 'Kapakana Light', url: copperplateFont, pen: 0 },
+  { id: 'copperplate', name: 'Copperplate', font: 'Kapakana Light', url: copperplateFont, pen: 0.05 },
 ] as const
 
 export const APP_DRAFT_KEY = 'daily-hand:app-ductus'
