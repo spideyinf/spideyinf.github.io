@@ -9,6 +9,8 @@ import {
   SPLINE_SHORTEST,
   SPLINE_SMALLEST,
   SPLINE_TENSION,
+  SPLINE_TURN_SMOOTHING,
+  SPLINE_TURN_WEIGHT,
 } from './constants'
 
 export type Pt = [number, number]
@@ -162,17 +164,46 @@ function solve(matrix: number[][], rhs: number[]): number[] | null {
   return x
 }
 
+export function effort(samples: Pt[]): number[] {
+  const n = samples.length
+  const calm = samples.map((_, i): Pt => {
+    const r = Math.min(SPLINE_TURN_SMOOTHING, i, n - 1 - i)
+    let x = 0
+    let y = 0
+    for (let k = -r; k <= r; k++) {
+      x += samples[i + k][0]
+      y += samples[i + k][1]
+    }
+    return [x / (2 * r + 1), y / (2 * r + 1)]
+  })
+  const heading = calm.map((_, i) => {
+    const a = calm[Math.max(0, i - 1)]
+    const b = calm[Math.min(n - 1, i + 1)]
+    return Math.atan2(b[1] - a[1], b[0] - a[0])
+  })
+  const out = [0]
+  for (let i = 1; i < n; i++) {
+    let turn = heading[i] - heading[i - 1]
+    while (turn > Math.PI) turn -= 2 * Math.PI
+    while (turn < -Math.PI) turn += 2 * Math.PI
+    const step = Math.hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1])
+    out.push(out[i - 1] + step + SPLINE_TURN_WEIGHT * Math.abs(turn))
+  }
+  return out
+}
+
 function curve(piece: Pt[]): Pt[] {
   const samples = resample(piece, SPLINE_SAMPLE)
-  const span = lineLength(samples)
-  if (samples.length <= 3 || !span) return piece
+  if (samples.length <= 3 || !lineLength(samples)) return piece
+  const along = effort(samples)
+  const span = along[along.length - 1]
   const count = Math.max(4, Math.round(span / SPLINE_KNOT_GAP) + 3)
   const knots = clampedKnots(count)
   const a = Array.from({ length: count }, () => new Array<number>(count).fill(0))
   const bx = new Array<number>(count).fill(0)
   const by = new Array<number>(count).fill(0)
   samples.forEach((p, n) => {
-    const row = weights(n / (samples.length - 1), knots, count)
+    const row = weights(along[n] / span, knots, count)
     const w = n === 0 || n === samples.length - 1 ? SPLINE_END_WEIGHT : 1
     for (const [r, vr] of row) {
       if (!vr) continue
