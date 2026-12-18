@@ -2,8 +2,8 @@ import businessFont from '../../assets/fonts/app/WTLBusinessCursive-Regular.ttf?
 import copperplateFont from '../../assets/fonts/app/Kapakana-Light.ttf?url'
 
 export const APP_HANDS = [
-  { id: 'business', name: 'Business', font: 'WTL Business Cursive', url: businessFont },
-  { id: 'copperplate', name: 'Copperplate', font: 'Kapakana Light', url: copperplateFont },
+  { id: 'business', name: 'Business', font: 'WTL Business Cursive', url: businessFont, pen: 0.14 },
+  { id: 'copperplate', name: 'Copperplate', font: 'Kapakana Light', url: copperplateFont, pen: 0 },
 ] as const
 
 export const APP_DRAFT_KEY = 'daily-hand:app-ductus'
@@ -26,3 +26,6 @@ export const FRAME_BOTTOM = -0.2
 export const PEN_LINE = 2.4
 export const GHOST_LINE = 1.6
 export const DEFAULT_GLYPH_ALPHA = 0.28
+export const PEN_ALPHA = 0.78
+export const LIVE_ALPHA = 0.55
+export const RAW_LINE = 1
