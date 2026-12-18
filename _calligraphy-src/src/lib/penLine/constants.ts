@@ -1,8 +1,10 @@
 export const SPLINE_SHORTEST = 0.5
 export const SPLINE_SMALLEST = 0.35
 export const SPLINE_SAMPLE = 0.01
-export const SPLINE_KNOT_GAP = 0.2
-export const SPLINE_TENSION = 0.05
+export const SPLINE_KNOT_GAP = 0.3
+export const SPLINE_TENSION = 0.15
+export const SPLINE_TURN_WEIGHT = 0.3
+export const SPLINE_TURN_SMOOTHING = 4
 export const SPLINE_END_WEIGHT = 1000
 export const CORNER_REACH = 0.07
 export const CORNER_ANGLE = 100
