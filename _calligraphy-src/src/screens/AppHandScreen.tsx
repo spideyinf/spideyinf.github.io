@@ -26,9 +26,13 @@ import {
   FRAME_PAD,
   FRAME_TOP,
   GHOST_LINE,
+  LIVE_ALPHA,
+  PEN_ALPHA,
   PEN_LINE,
+  RAW_LINE,
   STEP_COLORS,
 } from '../lib/appHands/constants'
+import { penLine } from '../lib/penLine'
 
 const TARGETS = [...LETTERS.map((l) => l.toLowerCase()), ...LETTERS]
 
@@ -149,24 +153,46 @@ function arrow(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, size: number) {
   ctx.fill()
 }
 
-function drawSteps(ctx: CanvasRenderingContext2D, steps: AppStep[], f: Frame, ghost: boolean) {
+function polyline(ctx: CanvasRenderingContext2D, pts: Pt[]) {
+  ctx.beginPath()
+  ctx.moveTo(pts[0][0], pts[0][1])
+  for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1])
+  if (pts.length === 1) ctx.lineTo(pts[0][0], pts[0][1])
+  ctx.stroke()
+}
+
+type Look = { ghost: boolean; pen: number; raw: boolean }
+
+function drawSteps(ctx: CanvasRenderingContext2D, steps: AppStep[], f: Frame, look: Look) {
+  const { ghost, pen, raw } = look
   const at = ([x, y]: Pt): Pt => [f.ox + x * f.s, f.base - y * f.s]
   steps.forEach((st, k) => {
     const c = color(k)
-    const pts = st.pts.map(at)
-    if (!pts.length) return
+    const recorded = st.pts.map(at)
+    if (!recorded.length) return
+    const wide = !ghost && pen > 0
+    const pts = wide && !st.dot ? penLine(st.pts).map(at) : recorded
     ctx.globalAlpha = ghost ? 0.55 : 1
     ctx.strokeStyle = c
     ctx.fillStyle = c
-    ctx.lineWidth = ghost ? GHOST_LINE : PEN_LINE
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
+    if (wide) {
+      ctx.globalAlpha = PEN_ALPHA
+      ctx.lineWidth = pen * f.s
+      polyline(ctx, pts)
+      ctx.globalAlpha = 1
+      if (raw && recorded.length > 1) {
+        ctx.strokeStyle = '#fff'
+        ctx.lineWidth = RAW_LINE
+        polyline(ctx, recorded)
+        ctx.strokeStyle = c
+      }
+    }
+    ctx.lineWidth = ghost ? GHOST_LINE : PEN_LINE
     ctx.setLineDash(ghost ? [6, 5] : [])
     if (pts.length > 1) {
-      ctx.beginPath()
-      ctx.moveTo(pts[0][0], pts[0][1])
-      for (const p of pts.slice(1)) ctx.lineTo(p[0], p[1])
-      ctx.stroke()
+      if (!wide) polyline(ctx, pts)
       ctx.setLineDash([])
       arrow(ctx, pts[pts.length - 1], pts[Math.max(0, pts.length - 4)], ghost ? 9 : 12)
     }
@@ -193,12 +219,14 @@ export function AppHandScreen({ hand, letter }: { hand: AppHandId; letter?: stri
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [alpha, setAlpha] = useState(DEFAULT_GLYPH_ALPHA)
   const [showCurrent, setShowCurrent] = useState(true)
+  const [showRaw, setShowRaw] = useState(false)
   const [redraw, setRedraw] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
   const stage = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const live = useRef<{ raw: Pt[]; units: Pt[] } | null>(null)
   const penSeen = useRef(false)
+  const frameRequest = useRef(0)
 
   const target = TARGETS[i]
   const pick = (n: number) => {
@@ -301,9 +329,20 @@ export function AppHandScreen({ hand, letter }: { hand: AppHandId; letter?: stri
     ctx.textBaseline = 'alphabetic'
     ctx.fillText(target, ox, base)
     ctx.globalAlpha = 1
-    if (showCurrent) drawSteps(ctx, current, frame, true)
-    drawSteps(ctx, steps, frame, false)
-  }, [frame, metrics, size, alpha, target, showCurrent, current, steps])
+    if (showCurrent) drawSteps(ctx, current, frame, { ghost: true, pen: 0, raw: false })
+    drawSteps(ctx, steps, frame, { ghost: false, pen: info.pen, raw: showRaw })
+    const cur = live.current
+    if (cur && cur.raw.length) {
+      const k = redraw ?? steps.length
+      ctx.strokeStyle = color(k)
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.globalAlpha = info.pen ? LIVE_ALPHA : 1
+      ctx.lineWidth = info.pen ? info.pen * s : PEN_LINE
+      polyline(ctx, cur.raw)
+      ctx.globalAlpha = 1
+    }
+  }, [frame, metrics, size, alpha, target, showCurrent, showRaw, current, steps, info.pen, redraw])
 
   useEffect(paint, [paint])
 
@@ -322,21 +361,18 @@ export function AppHandScreen({ hand, letter }: { hand: AppHandId; letter?: stri
     if (!cur) return
     const r = e.currentTarget.getBoundingClientRect()
     const evs = e.nativeEvent.getCoalescedEvents?.() ?? []
-    const ctx = canvas.current!.getContext('2d')!
-    const k = redraw ?? steps.length
-    ctx.strokeStyle = color(k)
-    ctx.lineWidth = PEN_LINE
-    ctx.lineCap = 'round'
     for (const ev of evs.length ? evs : [e.nativeEvent]) {
       const p = point(ev, r)
       const last = cur.raw[cur.raw.length - 1]
       if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 1) continue
-      ctx.beginPath()
-      ctx.moveTo(last[0], last[1])
-      ctx.lineTo(p[0], p[1])
-      ctx.stroke()
       cur.raw.push(p)
       cur.units.push(toUnits(p))
+    }
+    if (!frameRequest.current) {
+      frameRequest.current = requestAnimationFrame(() => {
+        frameRequest.current = 0
+        paint()
+      })
     }
   }
   const onUp = () => {
@@ -448,6 +484,12 @@ export function AppHandScreen({ hand, letter }: { hand: AppHandId; letter?: stri
           <input type="checkbox" checked={showCurrent} onChange={(e) => setShowCurrent(e.target.checked)} />
           Show current order (dashed)
         </Toggle>
+        {info.pen > 0 && (
+          <Toggle>
+            <input type="checkbox" checked={showRaw} onChange={(e) => setShowRaw(e.target.checked)} />
+            Show my raw line
+          </Toggle>
+        )}
         <Toggle>
           Letter
           <input type="range" min={0.05} max={0.8} step={0.05} value={alpha} onChange={(e) => setAlpha(+e.target.value)} />
@@ -531,8 +573,18 @@ export function AppHandScreen({ hand, letter }: { hand: AppHandId; letter?: stri
       <section className="px-[14px] pt-7" aria-label="Send">
         <h2 className="m-0 text-[22px] font-extrabold tracking-[-0.02em]">Send to the app</h2>
         <p className="m-0 mt-2 font-sans text-[13px] leading-snug text-ink-soft">
-          Kept on this device as you go. The file holds every {info.name} letter you redrew; in the iOS repo run{' '}
-          <code>node Tools/strokes/ductus-io.cjs import {hand}-ductus.json</code>, then <code>node Tools/strokes/export.cjs</code>.
+          Kept on this device as you go. The file holds every {info.name} letter you redrew;{' '}
+          {info.pen > 0 ? (
+            <>
+              the wide line is what the app draws. In the iOS repo, replace{' '}
+              <code>Packages/WTLKit/Sources/Hands/Resources/Ductus/{hand}.json</code> with it.
+            </>
+          ) : (
+            <>
+              in the iOS repo run <code>node Tools/strokes/ductus-io.cjs import {hand}-ductus.json</code>, then{' '}
+              <code>node Tools/strokes/export.cjs</code>.
+            </>
+          )}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <SaveButton type="button" onClick={download} disabled={!edited}>
